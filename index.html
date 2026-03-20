@@ -1,0 +1,328 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>RDG PRO</title>
+
+<style>
+*{margin:0;padding:0;box-sizing:border-box;}
+
+body{
+    font-family:Arial;
+    background:#0f172a;
+    color:#fff;
+}
+
+header{
+    background:#020617;
+    padding:15px;
+    text-align:center;
+    font-size:18px;
+    position:sticky;
+    top:0;
+}
+
+.container{padding:10px;}
+
+input,button{
+    width:100%;
+    padding:12px;
+    margin:5px 0;
+    border:none;
+    border-radius:10px;
+    font-size:14px;
+}
+
+input{background:#1e293b;color:#fff;}
+
+button{
+    background:#22c55e;
+    color:#fff;
+    font-weight:bold;
+}
+
+.card{
+    background:#1e293b;
+    padding:12px;
+    margin-top:10px;
+    border-radius:12px;
+}
+
+.top{
+    display:flex;
+    justify-content:space-between;
+    align-items:center;
+}
+
+.badge{
+    padding:4px 8px;
+    border-radius:6px;
+    font-size:12px;
+}
+
+.pago{background:#22c55e;}
+.pendente{background:#ef4444;}
+
+.ok{color:#22c55e;}
+.alerta{color:#facc15;}
+.vencido{color:#ef4444;}
+
+.hidden{display:none;}
+
+.footer{
+    position:fixed;
+    bottom:0;
+    width:100%;
+    background:#020617;
+    display:flex;
+}
+
+.footer button{
+    flex:1;
+    border-radius:0;
+}
+</style>
+</head>
+
+<body>
+
+<!-- LOGIN -->
+<div id="auth" class="container">
+<h2>🔐 RDG LOGIN</h2>
+<input id="user" placeholder="Usuário">
+<input id="pass" type="password" placeholder="Senha">
+
+<button onclick="login()">Entrar</button>
+<button onclick="register()">Criar Conta</button>
+</div>
+
+<!-- APP -->
+<div id="app" class="hidden">
+
+<header>📡 RDG PRO</header>
+
+<div class="container">
+
+<div class="card">
+<b>Dashboard</b><br>
+Clientes: <span id="total"></span><br>
+Pendentes: <span id="pendentes"></span>
+</div>
+
+<input id="nome" placeholder="Nome do cliente">
+<input id="numero" placeholder="WhatsApp (5582...)">
+<input id="vencimento" type="date">
+
+<button onclick="add()">Salvar Cliente</button>
+
+<div id="lista"></div>
+
+</div>
+
+<div class="footer">
+<button onclick="logout()">Sair</button>
+</div>
+
+</div>
+
+<script>
+let db = JSON.parse(localStorage.getItem("db")) || {
+    users: [],
+    clientes: {}
+};
+
+let userAtual = localStorage.getItem("user");
+
+if(userAtual){ abrirApp(); }
+
+function register(){
+    let u = user.value;
+    let p = pass.value;
+
+    if(!u || !p) return alert("Preencha tudo");
+
+    if(db.users.find(x=>x.user===u)){
+        return alert("Usuário já existe");
+    }
+
+    db.users.push({user:u, pass:p});
+    db.clientes[u] = [];
+
+    salvar();
+    alert("Conta criada!");
+}
+
+function login(){
+    let u = user.value;
+    let p = pass.value;
+
+    let ok = db.users.find(x=>x.user===u && x.pass===p);
+
+    if(!ok) return alert("Login inválido");
+
+    localStorage.setItem("user", u);
+    abrirApp();
+}
+
+function abrirApp(){
+    auth.style.display="none";
+    app.classList.remove("hidden");
+    render();
+}
+
+function logout(){
+    localStorage.removeItem("user");
+    location.reload();
+}
+
+function salvar(){
+    localStorage.setItem("db", JSON.stringify(db));
+}
+
+// CALCULAR DIAS
+function diasRestantes(data){
+    let hoje = new Date();
+    let venc = new Date(data);
+    return Math.ceil((venc - hoje)/(1000*60*60*24));
+}
+
+// ADD
+function add(){
+    let u = localStorage.getItem("user");
+
+    db.clientes[u].push({
+        nome:nome.value,
+        numero:numero.value,
+        vencimento:vencimento.value,
+        status:"pendente"
+    });
+
+    salvar();
+    render();
+}
+
+// RENDER
+function render(){
+    let u = localStorage.getItem("user");
+    let lista = document.getElementById("lista");
+
+    let pendentes=0;
+
+    lista.innerHTML="";
+
+    db.clientes[u].forEach((c,i)=>{
+
+        let dias = diasRestantes(c.vencimento);
+
+        let classe="ok";
+        if(dias<=2) classe="alerta";
+        if(dias<=0) classe="vencido";
+
+        if(c.status==="pendente") pendentes++;
+
+        lista.innerHTML+=`
+        <div class="card">
+        <div class="top">
+        <b>${c.nome}</b>
+        <span class="badge ${c.status}">${c.status}</span>
+        </div>
+
+        📅 ${new Date(c.vencimento).toLocaleDateString()}<br>
+        ⏳ <span class="${classe}">${dias} dia(s)</span><br>
+
+        <button onclick="pagar(${i})">Pago</button>
+        <button onclick="renovar(${i})">Renovar</button>
+        <button onclick="editar(${i})">Editar</button>
+        <button onclick="del(${i})">Excluir</button>
+        <button onclick="cobrar(${i})">Cobrar</button>
+        </div>
+        `;
+    });
+
+    total.innerText = db.clientes[u].length;
+    pendentesSpan.innerText = pendentes;
+
+    verificarVencimentos();
+}
+
+// AÇÕES
+function pagar(i){
+    let u = userAtual;
+    db.clientes[u][i].status="pago";
+    salvar(); render();
+}
+
+function renovar(i){
+    let u = userAtual;
+    let d = new Date(db.clientes[u][i].vencimento);
+    d.setDate(d.getDate()+30);
+
+    db.clientes[u][i].vencimento = d.toISOString().split('T')[0];
+    db.clientes[u][i].status="pendente";
+
+    salvar(); render();
+}
+
+function editar(i){
+    let u = userAtual;
+
+    let nomeNovo = prompt("Nome", db.clientes[u][i].nome);
+    let numNovo = prompt("Número", db.clientes[u][i].numero);
+
+    db.clientes[u][i].nome = nomeNovo;
+    db.clientes[u][i].numero = numNovo;
+
+    salvar(); render();
+}
+
+function del(i){
+    let u = userAtual;
+    db.clientes[u].splice(i,1);
+    salvar(); render();
+}
+
+// COBRANÇA PREMIUM
+function cobrar(i){
+    let u = userAtual;
+    let c = db.clientes[u][i];
+    let dias = diasRestantes(c.vencimento);
+
+    let msg = `🚨 AVISO IMPORTANTE
+
+Olá ${c.nome},
+
+📅 Vencimento: ${new Date(c.vencimento).toLocaleDateString()}
+⏳ Restam: ${dias} dia(s)
+
+Para evitar bloqueio, realize o pagamento:
+
+💰 PIX: 8298888-2623
+👤 Nome: RODRIGO DUARTE DOS SANTOS
+
+Após pagar, envie o comprovante ✅`;
+
+    window.open(`https://wa.me/${c.numero}?text=${encodeURIComponent(msg)}`);
+}
+
+// ALERTA
+function verificarVencimentos(){
+    let u = localStorage.getItem("user");
+    let hoje = new Date();
+
+    db.clientes[u].forEach((c,i)=>{
+        let dias = diasRestantes(c.vencimento);
+
+        if(dias === 1 && c.status==="pendente"){
+            setTimeout(()=>{
+                if(confirm(`⚠️ ${c.nome} vence amanhã. Cobrar?`)){
+                    cobrar(i);
+                }
+            },1000);
+        }
+    });
+}
+</script>
+
+</body>
+</html>
